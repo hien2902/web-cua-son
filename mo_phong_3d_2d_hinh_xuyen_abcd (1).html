@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mô phỏng 3D & Chiếu 2D Hai Mặt Cắt Hình Xuyến (Torus)</title>
+<style>
+  :root {
+    --bg-dark: #0f172a;
+    --panel-bg: #1e293b;
+    --border-color: #334155;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --accent-orange: #f97316;
+    --accent-cyan: #2dd4bf;
+    --accent-amber: #fbbf24;
+    --accent-pink: #f472b6;
+    --accent-lime: #a3e635;
+    --accent-sky: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg-dark);
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--border-color);
+    padding: 10px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .title-block h1 {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+  .title-block p {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .badge {
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.14);
+    color: var(--accent-amber);
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    font-weight: 500;
+  }
+  .workspace {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .pane {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pane-3d {
+    border-right: 1px solid var(--border-color);
+  }
+  .pane-label {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 10;
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--border-color);
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    pointer-events: none;
+    line-height: 1.52;
+  }
+  .pane-label strong.orange { color: var(--accent-amber); }
+  .pane-label strong.cyan { color: var(--accent-cyan); }
+  .pane-label strong.pink { color: var(--accent-pink); }
+  .pane-label strong.lime { color: var(--accent-lime); }
+  .pane-label strong.sky { color: var(--accent-sky); }
+  .hint-bar {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 10;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid var(--border-color);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .hint-bar strong { color: #f8fafc; }
+  #canvas3d, #canvas2d {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #canvas2d {
+    cursor: grab;
+  }
+  #canvas2d:active {
+    cursor: grabbing;
+  }
+  .controls {
+    background: var(--panel-bg);
+    border-top: 1px solid var(--border-color);
+    padding: 10px 18px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 10px 16px;
+    align-items: center;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .control-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .control-header span.val {
+    color: var(--text-main);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent-orange);
+    cursor: pointer;
+  }
+  input[type="range"].cyan-slider {
+    accent-color: var(--accent-cyan);
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    grid-column: 1 / -1;
+    padding-top: 6px;
+    border-top: 1px solid rgba(51, 65, 85, 0.6);
+  }
+  button {
+    background: #0f172a;
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover {
+    border-color: var(--accent-cyan);
+    background: rgba(45, 212, 191, 0.12);
+  }
+  button.active {
+    background: rgba(249, 115, 22, 0.22);
+    border-color: var(--accent-orange);
+    color: #fdba74;
+  }
+  button.active-cyan {
+    background: rgba(45, 212, 191, 0.2);
+    border-color: var(--accent-cyan);
+    color: #5eead4;
+  }
+  @media (max-width: 768px) {
+    .workspace { flex-direction: column; }
+    .pane-3d { border-right: none; border-bottom: 1px solid var(--border-color); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>Mô phỏng 3D &amp; Chiếu 2D Hai Mặt Cắt Hình Xuyến (Torus)</h1>
+    <p>Giao điểm A, B, hình chiếu C lên Oxy &amp; tâm D của đường tròn bán kính r</p>
+  </div>
+  <div id="classificationBadge" class="badge">d = R − r — Đường Lemniscate tự cắt tại (0, 0)</div>
+</header>
+
+<div class="workspace">
+  <div class="pane pane-3d" id="container3d">
+    <div class="pane-label">
+      <div><strong class="orange">Mặt phẳng cam (song song Oz):</strong> <span id="plane1EqText">x·cos(0°) + y·sin(0°) = 1.00</span></div>
+      <div><strong class="cyan">Mặt phẳng xanh (chứa Oz):</strong> <span id="plane2EqText">x·sin(45°) − y·cos(45°) = 0</span></div>
+      <div><strong class="pink">Giao điểm A, B:</strong> <span id="ptsABText">A(u_cut, +z_cut), B(u_cut, −z_cut)</span></div>
+      <div><strong class="lime">Hình chiếu C lên Oxy:</strong> <span id="ptCText">C(x_C, y_C, 0)</span></div>
+      <div><strong class="sky">Tâm D đường tròn bán kính r:</strong> <span id="ptDText">D(x_D, y_D, 0)</span></div>
+    </div>
+    <div class="hint-bar">
+      <strong>Kéo mặt phẳng / núm tròn</strong> để xoay hướng θ, α &amp; đổi d | <strong>A, B</strong> (hồng) | <strong>C</strong> (xanh lá) | <strong>D</strong> (xanh dương): tâm đường tròn r
+    </div>
+    <canvas id="canvas3d"></canvas>
+  </div>
+
+  <div class="pane pane-2d" id="container2d">
+    <div class="pane-label">
+      <div><strong class="orange">Thiết diện mặt phẳng cam (u, z):</strong> <span id="curveEqText">(√(d² + u²) − R)² + z² = r²</span></div>
+      <div><strong class="pink">Giao điểm A, B trên mặt cắt:</strong> <span id="ab2dCoordText">—</span></div>
+      <div><strong class="lime">Chiếu C lên Oxy:</strong> <span id="c2dCoordText">—</span></div>
+      <div><strong class="sky">Tâm D (bán kính r):</strong> <span id="d2dCoordText">—</span></div>
+    </div>
+    <div class="hint-bar"><strong>Kéo chuột:</strong> Di chuyển tâm | <strong>Cuộn:</strong> Thu phóng | Nút "Căn giữa 2D" để đặt lại</div>
+    <canvas id="canvas2d"></canvas>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="control-group">
+    <div class="control-header">
+      <span>Khoảng cách d (Mặt phẳng cam)</span>
+      <span class="val" id="valD">1.00</span>
+    </div>
+    <input type="range" id="sliderD" min="0" max="5.0" step="0.02" value="1.0" />
+  </div>
+
+  <div class="control-group">
+    <div class="control-header">
+      <span>Góc hướng θ (Mặt phẳng cam)</span>
+      <span class="val" id="valTheta">0°</span>
+    </div>
+    <input type="range" id="sliderTheta" min="0" max="360" step="1" value="0" />
+  </div>
+
+  <div class="control-group">
+    <div class="control-header">
+      <span>Góc hướng α (Mặt phẳng xanh chứa Oz)</span>
+      <span class="val" id="valAlpha">45°</span>
+    </div>
+    <input type="range" id="sliderAlpha" class="cyan-slider" min="0" max="360" step="1" value="45" />
+  </div>
+
+  <div class="control-group">
+    <div class="control-header">
+      <span>Bán kính lớn R / nhỏ r</span>
+      <span class="val" id="valRr">R = 2.00 | r = 1.00</span>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <input type="range" id="sliderR" min="1.2" max="4.0" step="0.05" value="2.0" title="Bán kính lớn R" />
+      <input type="range" id="sliderr" min="0.3" max="2.0" step="0.05" value="1.0" title="Bán kính nhỏ r" />
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button id="btnCenter2D" class="active-cyan">⌖ Căn giữa khung 2D</button>
+    <button id="btnTogglePlane2" class="active-cyan">👁 Hiện mặt phẳng xanh (chứa Oz)</button>
+    <button id="btnClipHalf">✂ Cắt nửa hình xuyến phía trước</button>
+    <button id="btnAutoRotate">▶ Tự động xoay α</button>
+    <button onclick="setPreset('axial')">d = 0 (Trùng Oz)</button>
+    <button onclick="setPreset('lemniscate')">d = R − r (Lemniscate số 8)</button>
+    <button onclick="setPreset('bernoulli')">Lemniscate Bernoulli (R=2r, d=r)</button>
+    <button onclick="setPreset('waist')">Thắt eo Booth</button>
+    <button onclick="setPreset('convex')">Bầu dục lồi</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+  const state = {
+    R: 2.0,
+    r: 1.0,
+    d: 1.0,
+    thetaDeg: 0,
+    alphaDeg: 45,
+    showPlane2: true,
+    clipHalf: false,
+    autoRotateAlpha: false,
+    panX: 0,
+    panY: 0,
+    zoom2D: 1.0
+  };
+
+  // --- THREE.JS SETUP ---
+  const container3d = document.getElementById('container3d');
+  const canvas3d = document.getElementById('canvas3d');
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.localClippingEnabled = true;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0f172a);
+
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  camera.position.set(6.8, 5.2, 7.4);
+
+  const controls = new THREE.OrbitControls(camera, canvas3d);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+
+  // Lights
+  scene.add(new THREE.AmbientLight(0xffffff, 0.58));
+  const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.9);
+  dirLight1.position.set(8, 12, 10);
+  scene.add(dirLight1);
+  const dirLight2 = new THREE.DirectionalLight(0x38bdf8, 0.42);
+  dirLight2.position.set(-8, -6, -8);
+  scene.add(dirLight2);
+
+  // Grid (sits on Oxy plane: Three.js y = 0 corresponds to math z = 0) & Oz Axis
+  const gridHelper = new THREE.GridHelper(12, 12, 0x334155, 0x1e293b);
+  scene.add(gridHelper);
+
+  const ozMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  const ozCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 7.2, 16), ozMat);
+  scene.add(ozCyl);
+  const ozCone = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 16), ozMat);
+  ozCone.position.y = 3.7;
+  scene.add(ozCone);
+
+  const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+
+  // Torus Mesh
+  let torusMesh = null;
+  const torusMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    metalness: 0.1,
+    roughness: 0.25,
+    transparent: true,
+    opacity: 0.38,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    clippingPlanes: []
+  });
+
+  function rebuildTorus() {
+    if (torusMesh) {
+      scene.remove(torusMesh);
+      torusMesh.geometry.dispose();
+    }
+    const geo = new THREE.TorusGeometry(state.R, state.r, 48, 120);
+    geo.rotateX(Math.PI / 2);
+    torusMesh = new THREE.Mesh(geo, torusMat);
+    scene.add(torusMesh);
+  }
+
+  // --- INTERACTIVE PLANES & HANDLES ---
+  const interactiveObjects = [];
+
+  // Plane 1 (Orange)
+  const plane1Group = new THREE.Group();
+  scene.add(plane1Group);
+
+  const planeGeo = new THREE.PlaneGeometry(9.5, 5.2);
+  planeGeo.rotateY(Math.PI / 2);
+  const plane1Mat = new THREE.MeshBasicMaterial({
+    color: 0xf97316,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const plane1Mesh = new THREE.Mesh(planeGeo, plane1Mat);
+  plane1Mesh.userData = { target: 'plane1', mode: 'rotate' };
+  plane1Group.add(plane1Mesh);
+  interactiveObjects.push(plane1Mesh);
+
+  plane1Group.add(new THREE.LineSegments(
+    new THREE.EdgesGeometry(planeGeo),
+    new THREE.LineBasicMaterial({ color: 0xf97316 })
+  ));
+
+  const handle1Mat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  const handle1Geo = new THREE.SphereGeometry(0.18, 20, 20);
+  const handle1Front = new THREE.Mesh(handle1Geo, handle1Mat);
+  handle1Front.position.set(0, 2.6, 3.6);
+  handle1Front.userData = { target: 'plane1', mode: 'rotate' };
+  plane1Group.add(handle1Front);
+  interactiveObjects.push(handle1Front);
+
+  const handle1Back = new THREE.Mesh(handle1Geo, handle1Mat);
+  handle1Back.position.set(0, 2.6, -3.6);
+  handle1Back.userData = { target: 'plane1', mode: 'rotate' };
+  plane1Group.add(handle1Back);
+  interactiveObjects.push(handle1Back);
+
+  const handle1Dist = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.19, 1),
+    new THREE.MeshBasicMaterial({ color: 0xf97316 })
+  );
+  handle1Dist.position.set(0.35, 2.6, 0);
+  handle1Dist.userData = { target: 'plane1', mode: 'distance' };
+  plane1Group.add(handle1Dist);
+  interactiveObjects.push(handle1Dist);
+
+  // Plane 2 (Cyan)
+  const plane2Group = new THREE.Group();
+  scene.add(plane2Group);
+
+  const plane2Mat = new THREE.MeshBasicMaterial({
+    color: 0x2dd4bf,
+    transparent: true,
+    opacity: 0.18,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const plane2Mesh = new THREE.Mesh(planeGeo, plane2Mat);
+  plane2Mesh.userData = { target: 'plane2', mode: 'rotate' };
+  plane2Group.add(plane2Mesh);
+  interactiveObjects.push(plane2Mesh);
+
+  plane2Group.add(new THREE.LineSegments(
+    new THREE.EdgesGeometry(planeGeo),
+    new THREE.LineBasicMaterial({ color: 0x2dd4bf })
+  ));
+
+  const handle2Mat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
+  const handle2Geo = new THREE.SphereGeometry(0.18, 20, 20);
+  const handle2A = new THREE.Mesh(handle2Geo, handle2Mat);
+  handle2A.position.set(0, 2.6, 4.2);
+  handle2A.userData = { target: 'plane2', mode: 'rotate' };
+  plane2Group.add(handle2A);
+  interactiveObjects.push(handle2A);
+
+  const handle2B = new THREE.Mesh(handle2Geo, handle2Mat);
+  handle2B.position.set(0, 2.6, -4.2);
+  handle2B.userData = { target: 'plane2', mode: 'rotate' };
+  plane2Group.add(handle2B);
+  interactiveObjects.push(handle2B);
+
+  // Intersection line & Points A, B, Projection C, and Center D of circle radius r in 3D
+  const interLineMat = new THREE.LineBasicMaterial({ color: 0xf472b6 });
+  const interLineGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, -2.6, 0),
+    new THREE.Vector3(0, 2.6, 0)
+  ]);
+  const interLine3D = new THREE.Line(interLineGeo, interLineMat);
+  scene.add(interLine3D);
+
+  const ptABMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+  const ptABGeo = new THREE.SphereGeometry(0.11, 20, 20);
+  const meshPtA = new THREE.Mesh(ptABGeo, ptABMat);
+  const meshPtB = new THREE.Mesh(ptABGeo, ptABMat);
+  scene.add(meshPtA);
+  scene.add(meshPtB);
+
+  const ptCMat = new THREE.MeshBasicMaterial({ color: 0xa3e635 });
+  const meshPtC = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 20), ptCMat);
+  scene.add(meshPtC);
+
+  const ptDMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const meshPtD = new THREE.Mesh(new THREE.SphereGeometry(0.125, 20, 20), ptDMat);
+  scene.add(meshPtD);
+
+  // Vertical projection segment from A/B down to C on Oxy (y=0 in Three.js)
+  const projSegMat = new THREE.LineDashedMaterial({ color: 0xa3e635, dashSize: 0.14, gapSize: 0.09 });
+  const projSegGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, 0)
+  ]);
+  const projSegLine = new THREE.Line(projSegGeo, projSegMat);
+  scene.add(projSegLine);
+
+  // --- RAYCASTER MOUSE DRAG ON 3D PLANES ---
+  const raycaster = new THREE.Raycaster();
+  const mouseNDC = new THREE.Vector2();
+  const horizontalGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+  let activeDrag = null;
+  let hoveredObj = null;
+
+  function getMouseNDC(event) {
+    const rect = canvas3d.getBoundingClientRect();
+    mouseNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    mouseNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  function getHorizontalIntersection(event) {
+    getMouseNDC(event);
+    raycaster.setFromCamera(mouseNDC, camera);
+    const pt = new THREE.Vector3();
+    return raycaster.ray.intersectPlane(horizontalGroundPlane, pt) ? pt : null;
+  }
+
+  canvas3d.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    getMouseNDC(e);
+    raycaster.setFromCamera(mouseNDC, camera);
+
+    const visibleInteractives = interactiveObjects.filter(obj => {
+      if (obj.userData.target === 'plane2' && !state.showPlane2) return false;
+      return true;
+    });
+
+    const hits = raycaster.intersectObjects(visibleInteractives, false);
+    if (hits.length > 0) {
+      const hit = hits[0];
+      const { target, mode } = hit.object.userData;
+      controls.enabled = false;
+
+      const groundPt = getHorizontalIntersection(e);
+      let startAngleOffset = 0;
+      if (groundPt) {
+        const pointerAngle = Math.atan2(-groundPt.z, groundPt.x);
+        const currentAngle = ((target === 'plane1' ? state.thetaDeg : state.alphaDeg) * Math.PI) / 180;
+        startAngleOffset = currentAngle - pointerAngle;
+      }
+
+      activeDrag = {
+        target,
+        mode: mode === 'distance' ? 'distance' : 'rotate',
+        startAngleOffset
+      };
+      canvas3d.style.cursor = 'grabbing';
+    }
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (activeDrag) {
+      const groundPt = getHorizontalIntersection(e);
+      if (!groundPt) return;
+
+      const mx = groundPt.x;
+      const my = -groundPt.z;
+
+      if (activeDrag.target === 'plane2') {
+        let angleRad = Math.atan2(my, mx) + activeDrag.startAngleOffset;
+        let deg = Math.round(((angleRad * 180) / Math.PI) % 360);
+        if (deg < 0) deg += 360;
+        state.alphaDeg = deg;
+        sliderAlpha.value = deg;
+        updateUIAndRender();
+      } else if (activeDrag.target === 'plane1') {
+        if (activeDrag.mode === 'distance') {
+          const theta = (state.thetaDeg * Math.PI) / 180;
+          const proj = mx * Math.cos(theta) + my * Math.sin(theta);
+          let newD = Math.min(Math.max(0, proj), 5.0);
+          const snaps = [0, state.R - state.r, state.R, state.R + state.r];
+          for (const s of snaps) {
+            if (Math.abs(newD - s) < 0.08) {
+              newD = s;
+              break;
+            }
+          }
+          state.d = +newD.toFixed(2);
+          sliderD.value = state.d;
+          updateUIAndRender();
+        } else {
+          let angleRad = Math.atan2(my, mx) + activeDrag.startAngleOffset;
+          let deg = Math.round(((angleRad * 180) / Math.PI) % 360);
+          if (deg < 0) deg += 360;
+          state.thetaDeg = deg;
+          sliderTheta.value = deg;
+          updateUIAndRender();
+        }
+      }
+      return;
+    }
+
+    getMouseNDC(e);
+    raycaster.setFromCamera(mouseNDC, camera);
+    const visibleInteractives = interactiveObjects.filter(obj => {
+      if (obj.userData.target === 'plane2' && !state.showPlane2) return false;
+      return true;
+    });
+    const hits = raycaster.intersectObjects(visibleInteractives, false);
+    if (hits.length > 0) {
+      if (hoveredObj !== hits[0].object) {
+        hoveredObj = hits[0].object;
+        plane1Mat.opacity = hoveredObj.userData.target === 'plane1' ? 0.34 : 0.22;
+        plane2Mat.opacity = hoveredObj.userData.target === 'plane2' ? 0.30 : 0.18;
+      }
+      canvas3d.style.cursor = 'grab';
+    } else if (hoveredObj) {
+      hoveredObj = null;
+      plane1Mat.opacity = 0.22;
+      plane2Mat.opacity = 0.18;
+      canvas3d.style.cursor = 'default';
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (activeDrag) {
+      activeDrag = null;
+      controls.enabled = true;
+      canvas3d.style.cursor = 'default';
+    }
+  });
+
+  // --- GEOMETRY & POINTS A, B, C, D ---
+  function computeBranches2D(R, r, d) {
+    if (d > R + r + 1e-6) return [];
+    const branches = [];
+    const N = 360;
+
+    if (d < R - r - 1e-6) {
+      for (const sign of [1, -1]) {
+        const pts = [];
+        for (let i = 0; i <= N; i++) {
+          const phi = (i / N) * Math.PI * 2;
+          const rho = R + r * Math.cos(phi);
+          const z = r * Math.sin(phi);
+          const uSq = rho * rho - d * d;
+          if (uSq >= 0) {
+            pts.push({ u: sign * Math.sqrt(uSq), z });
+          }
+        }
+        if (pts.length > 2) branches.push(pts);
+      }
+    } else {
+      const rhoMin = Math.max(R - r, d);
+      const rhoMax = R + r;
+      if (rhoMax - rhoMin < 1e-6) {
+        branches.push([{ u: 0, z: 0 }]);
+        return branches;
+      }
+
+      const upperRight = [];
+      const lowerRight = [];
+      const upperLeft = [];
+      const lowerLeft = [];
+
+      for (let i = 0; i <= N; i++) {
+        const t = 0.5 * (1 - Math.cos((i / N) * Math.PI));
+        const rho = rhoMin + t * (rhoMax - rhoMin);
+        const u = Math.sqrt(Math.max(0, rho * rho - d * d));
+        const z = Math.sqrt(Math.max(0, r * r - (rho - R) * (rho - R)));
+        upperRight.push({ u, z });
+        lowerRight.unshift({ u, z: -z });
+        upperLeft.unshift({ u: -u, z });
+        lowerLeft.push({ u: -u, z: -z });
+      }
+
+      if (Math.abs(d - (R - r)) <= 1e-4) {
+        branches.push([...upperRight, ...lowerRight], [...upperLeft, ...lowerLeft]);
+      } else {
+        branches.push([...upperRight, ...lowerRight, ...lowerLeft, ...upperLeft]);
+      }
+    }
+    return branches;
+  }
+
+  function computePointsABCD() {
+    const theta = (state.thetaDeg * Math.PI) / 180;
+    const alpha = (state.alphaDeg * Math.PI) / 180;
+    const delta = alpha - theta;
+    const cosD = Math.cos(delta);
+    const sinD = Math.sin(delta);
+
+    const nx1 = Math.cos(theta);
+    const ny1 = Math.sin(theta);
+
+    // Center D of the circle of radius r on the cyan plane (at distance R from Oz along direction alpha)
+    const ux2 = Math.cos(alpha);
+    const uy2 = Math.sin(alpha);
+    const mxD = state.R * ux2;
+    const myD = state.R * uy2;
+    const D3D = new THREE.Vector3(mxD, 0, -myD);
+    // Projection of D onto Plane 1's horizontal axis u:
+    const uDProj = state.R * sinD;
+
+    if (!state.showPlane2 || Math.abs(cosD) < 1e-5) {
+      return {
+        valid: false,
+        parallel: Math.abs(cosD) < 1e-5,
+        mxD,
+        myD,
+        D3D,
+        uDProj
+      };
+    }
+
+    const uCut = state.d * (sinD / cosD);
+    const mxC = state.d * nx1 - uCut * ny1;
+    const myC = state.d * ny1 + uCut * nx1;
+    const rhoSq = mxC * mxC + myC * myC;
+    const rho = Math.sqrt(rhoSq);
+
+    const diffR = rho - state.R;
+    const zSq = state.r * state.r - diffR * diffR;
+
+    const hasOnTorus = zSq >= -1e-6;
+    const zCut = hasOnTorus ? Math.sqrt(Math.max(0, zSq)) : null;
+
+    return {
+      valid: true,
+      parallel: false,
+      uCut,
+      zCut,
+      hasOnTorus,
+      mxC,
+      myC,
+      mxD,
+      myD,
+      uDProj,
+      A3D: hasOnTorus ? new THREE.Vector3(mxC, zCut, -myC) : null,
+      B3D: hasOnTorus ? new THREE.Vector3(mxC, -zCut, -myC) : null,
+      C3D: new THREE.Vector3(mxC, 0, -myC),
+      D3D
+    };
+  }
+
+  // --- 3D CURVES & POINTS A, B, C, D ---
+  const curveGroup3D = new THREE.Group();
+  scene.add(curveGroup3D);
+
+  function update3DCurvesAndPlanes() {
+    const theta = (state.thetaDeg * Math.PI) / 180;
+    const nx1 = Math.cos(theta);
+    const ny1 = Math.sin(theta);
+
+    plane1Group.position.set(state.d * nx1, 0, -state.d * ny1);
+    plane1Group.rotation.set(0, theta, 0);
+
+    const threeNormal = new THREE.Vector3(-nx1, 0, ny1).normalize();
+    clipPlane.setFromNormalAndCoplanarPoint(threeNormal, plane1Group.position);
+    torusMat.clippingPlanes = state.clipHalf ? [clipPlane] : [];
+
+    const alpha = (state.alphaDeg * Math.PI) / 180;
+    plane2Group.visible = state.showPlane2;
+    plane2Group.position.set(0, 0, 0);
+    plane2Group.rotation.set(0, alpha - Math.PI / 2, 0);
+
+    const abcd = computePointsABCD();
+    meshPtD.visible = state.showPlane2;
+    meshPtD.position.copy(abcd.D3D);
+
+    if (abcd.valid && Math.abs(abcd.uCut) <= 8) {
+      interLine3D.visible = true;
+      interLine3D.position.set(abcd.mxC, 0, -abcd.myC);
+
+      meshPtC.visible = true;
+      meshPtC.position.copy(abcd.C3D);
+
+      if (abcd.hasOnTorus) {
+        meshPtA.visible = true;
+        meshPtB.visible = true;
+        meshPtA.position.copy(abcd.A3D);
+        meshPtB.position.copy(abcd.B3D);
+
+        projSegLine.visible = true;
+        const posAttr = projSegLine.geometry.getAttribute('position');
+        posAttr.setXYZ(0, abcd.mxC, abcd.zCut, -abcd.myC);
+        posAttr.setXYZ(1, abcd.mxC, 0, -abcd.myC);
+        posAttr.needsUpdate = true;
+        projSegLine.computeLineDistances();
+      } else {
+        meshPtA.visible = false;
+        meshPtB.visible = false;
+        projSegLine.visible = false;
+      }
+    } else {
+      interLine3D.visible = false;
+      meshPtA.visible = false;
+      meshPtB.visible = false;
+      meshPtC.visible = false;
+      projSegLine.visible = false;
+    }
+
+    while (curveGroup3D.children.length > 0) {
+      const child = curveGroup3D.children[0];
+      curveGroup3D.remove(child);
+      child.geometry.dispose();
+    }
+
+    // 1. Curve on Plane 1 (Amber/Orange)
+    const branches1 = computeBranches2D(state.R, state.r, state.d);
+    const tubeMat1 = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+    branches1.forEach(pts => {
+      if (pts.length < 2) {
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 16), tubeMat1);
+        dot.position.set(state.d * nx1, 0, -state.d * ny1);
+        curveGroup3D.add(dot);
+        return;
+      }
+      const vecs = pts.map(p => {
+        const mx = state.d * nx1 - p.u * ny1;
+        const my = state.d * ny1 + p.u * nx1;
+        return new THREE.Vector3(mx, p.z, -my);
+      });
+      const curve = new THREE.CatmullRomCurve3(vecs, true);
+      curveGroup3D.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 180, 0.042, 12, true), tubeMat1));
+    });
+
+    // 2. Curve on Plane 2 (Cyan circles at ±R)
+    if (state.showPlane2) {
+      const branches2 = computeBranches2D(state.R, state.r, 0);
+      const tubeMat2 = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
+      const ux2 = Math.cos(alpha);
+      const uy2 = Math.sin(alpha);
+
+      branches2.forEach(pts => {
+        const vecs = pts.map(p => {
+          const mx = p.u * ux2;
+          const my = p.u * uy2;
+          return new THREE.Vector3(mx, p.z, -my);
+        });
+        const curve = new THREE.CatmullRomCurve3(vecs, true);
+        curveGroup3D.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 120, 0.035, 12, true), tubeMat2));
+      });
+    }
+  }
+
+  // --- 2D CANVAS SETUP ---
+  const container2d = document.getElementById('container2d');
+  const canvas2d = document.getElementById('canvas2d');
+  const ctx2d = canvas2d.getContext('2d');
+
+  function draw2D() {
+    const w = container2d.clientWidth;
+    const h = container2d.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas2d.width !== w * dpr || canvas2d.height !== h * dpr) {
+      canvas2d.width = w * dpr;
+      canvas2d.height = h * dpr;
+    }
+
+    ctx2d.save();
+    ctx2d.scale(dpr, dpr);
+
+    ctx2d.fillStyle = '#0b1120';
+    ctx2d.fillRect(0, 0, w, h);
+
+    const cx = w / 2 + state.panX;
+    const cy = h / 2 + state.panY;
+
+    const halfWidthNeeded = (state.R + state.r) * 1.32;
+    const halfHeightNeeded = Math.max(state.r * 1.8, halfWidthNeeded * (h / w));
+    const baseScale = Math.min(w / (2 * halfWidthNeeded), h / (2 * halfHeightNeeded));
+    const scale = baseScale * state.zoom2D;
+
+    // Grid lines
+    const gridRange = Math.ceil(Math.max(w, h) / scale) + 2;
+    ctx2d.strokeStyle = '#1e293b';
+    ctx2d.lineWidth = 1;
+    for (let v = -gridRange; v <= gridRange; v++) {
+      const px = cx + v * scale;
+      if (px >= 0 && px <= w) {
+        ctx2d.beginPath();
+        ctx2d.moveTo(px, 0);
+        ctx2d.lineTo(px, h);
+        ctx2d.stroke();
+      }
+      const py = cy - v * scale;
+      if (py >= 0 && py <= h) {
+        ctx2d.beginPath();
+        ctx2d.moveTo(0, py);
+        ctx2d.lineTo(w, py);
+        ctx2d.stroke();
+      }
+    }
+
+    // Main Axes (u, z)
+    ctx2d.strokeStyle = '#475569';
+    ctx2d.lineWidth = 1.5;
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, cy);
+    ctx2d.lineTo(w, cy);
+    ctx2d.moveTo(cx, 0);
+    ctx2d.lineTo(cx, h);
+    ctx2d.stroke();
+
+    ctx2d.fillStyle = '#94a3b8';
+    ctx2d.font = '600 12px sans-serif';
+    ctx2d.fillText('u', w - 18, cy - 8);
+    ctx2d.fillText('z', cx + 8, 20);
+    ctx2d.fillText('O', cx - 14, cy + 15);
+
+    const abcd = computePointsABCD();
+
+    // Projection of Plane 2 circles onto Plane 1's (u, z) frame
+    if (state.showPlane2) {
+      const delta = ((state.alphaDeg - state.thetaDeg) * Math.PI) / 180;
+      const sinDelta = Math.sin(delta);
+      const branches2 = computeBranches2D(state.R, state.r, 0);
+
+      branches2.forEach(pts => {
+        ctx2d.save();
+        ctx2d.strokeStyle = '#2dd4bf';
+        ctx2d.lineWidth = 2;
+        ctx2d.setLineDash([6, 5]);
+        ctx2d.fillStyle = 'rgba(45, 212, 191, 0.08)';
+        ctx2d.beginPath();
+        pts.forEach((p, idx) => {
+          const uProj = p.u * sinDelta;
+          const px = cx + uProj * scale;
+          const py = cy - p.z * scale;
+          if (idx === 0) ctx2d.moveTo(px, py);
+          else ctx2d.lineTo(px, py);
+        });
+        ctx2d.closePath();
+        ctx2d.fill();
+        ctx2d.stroke();
+        ctx2d.restore();
+      });
+
+      // Mark center D on u-axis (projected center of circle radius r)
+      const pxD = cx + abcd.uDProj * scale;
+      ctx2d.fillStyle = '#38bdf8';
+      ctx2d.beginPath();
+      ctx2d.arc(pxD, cy, 5, 0, Math.PI * 2);
+      ctx2d.fill();
+      ctx2d.font = '700 12px sans-serif';
+      ctx2d.fillText('D', pxD - 4, cy + 18);
+    }
+
+    // Primary Cross-Section Curve from Plane 1 (Amber/Orange)
+    const branches1 = computeBranches2D(state.R, state.r, state.d);
+    if (branches1.length === 0) {
+      ctx2d.fillStyle = '#f87171';
+      ctx2d.font = '600 13px sans-serif';
+      ctx2d.textAlign = 'center';
+      ctx2d.fillText('Mặt phẳng cam nằm ngoài hình xuyến (d > R + r) — Giao tuyến rỗng', cx, cy - 28);
+      ctx2d.textAlign = 'left';
+    } else {
+      branches1.forEach(pts => {
+        if (pts.length === 1) {
+          ctx2d.fillStyle = '#fbbf24';
+          ctx2d.beginPath();
+          ctx2d.arc(cx, cy, 6, 0, Math.PI * 2);
+          ctx2d.fill();
+          return;
+        }
+        ctx2d.save();
+        ctx2d.strokeStyle = '#fbbf24';
+        ctx2d.lineWidth = 3;
+        ctx2d.fillStyle = 'rgba(249, 115, 22, 0.18)';
+        ctx2d.beginPath();
+        pts.forEach((p, idx) => {
+          const px = cx + p.u * scale;
+          const py = cy - p.z * scale;
+          if (idx === 0) ctx2d.moveTo(px, py);
+          else ctx2d.lineTo(px, py);
+        });
+        ctx2d.closePath();
+        ctx2d.fill();
+        ctx2d.stroke();
+        ctx2d.restore();
+      });
+    }
+
+    // Draw Intersection Points A, B and projection C (on u-axis, z=0)
+    if (abcd.valid && Math.abs(abcd.uCut) <= halfWidthNeeded * 1.5) {
+      const pxCut = cx + abcd.uCut * scale;
+      const pyC = cy;
+
+      ctx2d.save();
+      ctx2d.strokeStyle = 'rgba(244, 114, 182, 0.65)';
+      ctx2d.lineWidth = 1.6;
+      ctx2d.setLineDash([5, 4]);
+      ctx2d.beginPath();
+      ctx2d.moveTo(pxCut, 0);
+      ctx2d.lineTo(pxCut, h);
+      ctx2d.stroke();
+      ctx2d.restore();
+
+      ctx2d.fillStyle = '#a3e635';
+      ctx2d.beginPath();
+      ctx2d.arc(pxCut, pyC, 5.5, 0, Math.PI * 2);
+      ctx2d.fill();
+      ctx2d.font = '700 12px sans-serif';
+      ctx2d.fillText('C', pxCut + 8, pyC - 6);
+
+      if (abcd.hasOnTorus) {
+        const pyA = cy - abcd.zCut * scale;
+        const pyB = cy + abcd.zCut * scale;
+
+        ctx2d.fillStyle = '#f472b6';
+        ctx2d.beginPath();
+        ctx2d.arc(pxCut, pyA, 6, 0, Math.PI * 2);
+        ctx2d.fill();
+        ctx2d.fillText('A', pxCut + 8, pyA - 4);
+
+        ctx2d.beginPath();
+        ctx2d.arc(pxCut, pyB, 6, 0, Math.PI * 2);
+        ctx2d.fill();
+        ctx2d.fillText('B', pxCut + 8, pyB + 14);
+      }
+    }
+
+    ctx2d.restore();
+  }
+
+  // --- 2D PAN & ZOOM ---
+  let isDragging2D = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+
+  canvas2d.addEventListener('mousedown', e => {
+    isDragging2D = true;
+    dragStartX = e.clientX - state.panX;
+    dragStartY = e.clientY - state.panY;
+  });
+  window.addEventListener('mousemove', e => {
+    if (!isDragging2D) return;
+    state.panX = e.clientX - dragStartX;
+    state.panY = e.clientY - dragStartY;
+    draw2D();
+  });
+  window.addEventListener('mouseup', () => {
+    isDragging2D = false;
+  });
+  canvas2d.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    state.zoom2D = Math.min(Math.max(state.zoom2D * factor, 0.35), 4.0);
+    draw2D();
+  }, { passive: false });
+
+  // --- UI SYNC ---
+  const sliderD = document.getElementById('sliderD');
+  const sliderTheta = document.getElementById('sliderTheta');
+  const sliderAlpha = document.getElementById('sliderAlpha');
+  const sliderR = document.getElementById('sliderR');
+  const sliderr = document.getElementById('sliderr');
+
+  function updateUIAndRender() {
+    if (state.r >= state.R) {
+      state.r = +(state.R - 0.1).toFixed(2);
+      sliderr.value = state.r;
+    }
+
+    document.getElementById('valD').textContent = state.d.toFixed(2);
+    document.getElementById('valTheta').textContent = `${state.thetaDeg}°`;
+    document.getElementById('valAlpha').textContent = `${state.alphaDeg}°`;
+    document.getElementById('valRr').textContent = `R = ${state.R.toFixed(2)} | r = ${state.r.toFixed(2)}`;
+
+    document.getElementById('plane1EqText').textContent =
+      `x·cos(${state.thetaDeg}°) + y·sin(${state.thetaDeg}°) = ${state.d.toFixed(2)}`;
+    document.getElementById('plane2EqText').textContent =
+      `x·sin(${state.alphaDeg}°) − y·cos(${state.alphaDeg}°) = 0`;
+
+    const abcd = computePointsABCD();
+
+    if (!state.showPlane2) {
+      document.getElementById('ptDText').textContent = 'Mặt phẳng xanh đang ẩn';
+      document.getElementById('d2dCoordText').textContent = '—';
+    } else {
+      document.getElementById('ptDText').textContent =
+        `D(${abcd.mxD.toFixed(2)}, ${abcd.myD.toFixed(2)}, 0)`;
+      document.getElementById('d2dCoordText').textContent =
+        `u_proj = ${abcd.uDProj.toFixed(2)}, z = 0 (r = ${state.r.toFixed(2)})`;
+    }
+
+    if (!abcd.valid) {
+      document.getElementById('ptsABText').textContent = abcd.parallel
+        ? 'Song song (không tạo A, B)'
+        : 'Mặt phẳng xanh đang ẩn';
+      document.getElementById('ptCText').textContent = '—';
+      document.getElementById('ab2dCoordText').textContent = '—';
+      document.getElementById('c2dCoordText').textContent = '—';
+    } else {
+      document.getElementById('ptCText').textContent =
+        `C(${abcd.mxC.toFixed(2)}, ${abcd.myC.toFixed(2)}, 0)`;
+      document.getElementById('c2dCoordText').textContent =
+        `u = ${abcd.uCut.toFixed(2)}, z = 0`;
+
+      if (abcd.hasOnTorus) {
+        document.getElementById('ptsABText').textContent =
+          `A(${abcd.mxC.toFixed(2)}, ${abcd.myC.toFixed(2)}, +${abcd.zCut.toFixed(2)}) | B(${abcd.mxC.toFixed(2)}, ${abcd.myC.toFixed(2)}, −${abcd.zCut.toFixed(2)})`;
+        document.getElementById('ab2dCoordText').textContent =
+          `u = ${abcd.uCut.toFixed(2)}, z = ±${abcd.zCut.toFixed(2)}`;
+      } else {
+        document.getElementById('ptsABText').textContent =
+          'Hai mặt cắt không giao nhau trên đường cong (z thực không tồn tại)';
+        document.getElementById('ab2dCoordText').textContent = 'Không cắt đường cong';
+      }
+    }
+
+    const badge = document.getElementById('classificationBadge');
+    const eps = 0.03;
+    if (state.d <= eps) {
+      badge.textContent = 'd = 0 — Trùng trục Oz (Hai đường tròn bán kính r)';
+    } else if (state.d < state.R - state.r - eps) {
+      badge.textContent = '0 < d < R − r — Hai đường cong bầu dục tách rời';
+    } else if (Math.abs(state.d - (state.R - state.r)) <= eps) {
+      const isBernoulli = Math.abs(state.R - 2 * state.r) <= 0.05;
+      badge.textContent = isBernoulli
+        ? 'd = R − r (R = 2r) — Đường Lemniscate của Bernoulli (hình số 8)'
+        : 'd = R − r — Đường Lemniscate tự cắt tại (0, 0)';
+    } else if (state.d < state.R - eps) {
+      badge.textContent = 'R − r < d < R — Đường bầu dục Booth thắt eo';
+    } else if (Math.abs(state.d - state.R) <= eps) {
+      badge.textContent = 'd = R — Đường cong chuyển tiếp phẳng eo tại (0, 0)';
+    } else if (state.d < state.R + state.r - eps) {
+      badge.textContent = 'R < d < R + r — Một đường cong bầu dục lồi';
+    } else if (Math.abs(state.d - (state.R + state.r)) <= eps) {
+      badge.textContent = 'd = R + r — Tiếp xúc ngoài tại một điểm (0, 0)';
+    } else {
+      badge.textContent = 'd > R + r — Không giao nhau (Rỗng)';
+    }
+
+    update3DCurvesAndPlanes();
+    draw2D();
+  }
+
+  sliderD.addEventListener('input', e => {
+    state.d = parseFloat(e.target.value);
+    updateUIAndRender();
+  });
+  sliderTheta.addEventListener('input', e => {
+    state.thetaDeg = parseInt(e.target.value, 10);
+    updateUIAndRender();
+  });
+  sliderAlpha.addEventListener('input', e => {
+    state.alphaDeg = parseInt(e.target.value, 10);
+    updateUIAndRender();
+  });
+  sliderR.addEventListener('input', e => {
+    state.R = parseFloat(e.target.value);
+    rebuildTorus();
+    updateUIAndRender();
+  });
+  sliderr.addEventListener('input', e => {
+    state.r = parseFloat(e.target.value);
+    rebuildTorus();
+    updateUIAndRender();
+  });
+
+  document.getElementById('btnCenter2D').addEventListener('click', () => {
+    state.panX = 0;
+    state.panY = 0;
+    state.zoom2D = 1.0;
+    draw2D();
+  });
+
+  const btnTogglePlane2 = document.getElementById('btnTogglePlane2');
+  btnTogglePlane2.addEventListener('click', () => {
+    state.showPlane2 = !state.showPlane2;
+    btnTogglePlane2.classList.toggle('active-cyan', state.showPlane2);
+    updateUIAndRender();
+  });
+
+  const btnClipHalf = document.getElementById('btnClipHalf');
+  btnClipHalf.addEventListener('click', () => {
+    state.clipHalf = !state.clipHalf;
+    btnClipHalf.classList.toggle('active', state.clipHalf);
+    updateUIAndRender();
+  });
+
+  const btnAutoRotate = document.getElementById('btnAutoRotate');
+  btnAutoRotate.addEventListener('click', () => {
+    state.autoRotateAlpha = !state.autoRotateAlpha;
+    btnAutoRotate.classList.toggle('active', state.autoRotateAlpha);
+    btnAutoRotate.textContent = state.autoRotateAlpha ? '⏸ Dừng xoay α' : '▶ Tự động xoay α';
+  });
+
+  window.setPreset = function(type) {
+    if (type === 'axial') {
+      state.d = 0;
+    } else if (type === 'lemniscate') {
+      state.d = +(state.R - state.r).toFixed(2);
+    } else if (type === 'bernoulli') {
+      state.R = 2.4;
+      state.r = 1.2;
+      state.d = 1.2;
+      sliderR.value = state.R;
+      sliderr.value = state.r;
+      rebuildTorus();
+    } else if (type === 'waist') {
+      state.d = +(state.R - state.r * 0.45).toFixed(2);
+    } else if (type === 'convex') {
+      state.d = +(state.R + state.r * 0.45).toFixed(2);
+    }
+    sliderD.value = state.d;
+    state.panX = 0;
+    state.panY = 0;
+    state.zoom2D = 1.0;
+    updateUIAndRender();
+  };
+
+  function onResize() {
+    const w = container3d.clientWidth;
+    const h = container3d.clientHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+    draw2D();
+  }
+  window.addEventListener('resize', onResize);
+
+  rebuildTorus();
+  updateUIAndRender();
+  onResize();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    if (state.autoRotateAlpha) {
+      state.alphaDeg = (state.alphaDeg + 0.6) % 360;
+      sliderAlpha.value = Math.round(state.alphaDeg);
+      updateUIAndRender();
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+</script>
+</body>
+</html>
